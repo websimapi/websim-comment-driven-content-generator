@@ -206,14 +206,14 @@ Return only JSON in this exact format, with no explanation or additional text:
   "html": "The HTML code",
   "css": "The CSS code",
   "js": "The JavaScript code"
-}`,
+}`
             },
             {
               role: "user",
-              content: commentText,
-            },
+              content: commentText
+            }
           ],
-          json: true,
+          json: true
         });
         
         // Parse the JSON response
@@ -337,4 +337,3 @@ Return only JSON in this exact format, with no explanation or additional text:
   </script>
 </body>
 </html>
-
