@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Comment-Driven Content Generator</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;
+      margin: 0;
+      padding: 20px;
+      background-color: #f5f5f5;
+      color: #333;
+    }
+    
+    .container {
+      max-width: 1200px;
+      margin: 0 auto;
+    }
+    
+    h1 {
+      text-align: center;
+      color: #333;
+      margin-bottom: 30px;
+    }
+    
+    .comment-form {
+      background-color: white;
+      padding: 20px;
+      border-radius: 8px;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+      margin-bottom: 30px;
+    }
+    
+    textarea {
+      width: 100%;
+      padding: 12px;
+      border: 1px solid #ddd;
+      border-radius: 4px;
+      font-size: 16px;
+      min-height: 100px;
+      margin-bottom: 15px;
+      box-sizing: border-box;
+    }
+    
+    button {
+      background-color: #4a54f1;
+      color: white;
+      border: none;
+      padding: 12px 20px;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 16px;
+      transition: background-color 0.3s;
+    }
+    
+    button:hover {
+      background-color: #3a42d1;
+    }
+    
+    .creations-container {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
+      gap: 20px;
+    }
+    
+    .creation-card {
+      background-color: white;
+      border-radius: 8px;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+      overflow: hidden;
+      transition: transform 0.3s, box-shadow 0.3s;
+    }
+    
+    .creation-card:hover {
+      transform: translateY(-5px);
+      box-shadow: 0 5px 15px rgba(0,0,0,0.1);
+    }
+    
+    .creation-header {
+      padding: 15px;
+      background-color: #f9f9f9;
+      border-bottom: 1px solid #eee;
+    }
+    
+    .creation-comment {
+      font-size: 14px;
+      color: #555;
+      margin-bottom: 10px;
+    }
+    
+    .creation-meta {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      color: #888;
+    }
+    
+    .creation-content {
+      padding: 20px;
+      min-height: 200px;
+      position: relative;
+    }
+    
+    .loading {
+      text-align: center;
+      padding: 20px;
+      font-size: 18px;
+      color: #888;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Comment-Driven Content Generator</h1>
+    
+    <div class="comment-form">
+      <textarea id="commentInput" placeholder="Enter your request here. For example: 'Create a bouncing ball animation' or 'Make a temperature converter'"></textarea>
+      <button id="submitComment">Generate Content</button>
+    </div>
+    
+    <div id="creationsContainer" class="creations-container">
+      <div class="loading">Loading creations...</div>
+    </div>
+  </div>
+
+  <script>
+    // Initialize the database connection
+    const room = new WebsimSocket();
+    
+    // Track processed comments to avoid duplicates
+    let processedComments = new Set();
+    
+    // Submit a new comment
+    document.getElementById('submitComment').addEventListener('click', async () => {
+      const commentText = document.getElementById('commentInput').value.trim();
+      
+      if (!commentText) {
+        alert('Please enter a comment first');
+        return;
+      }
+      
+      try {
+        // Create a comment record
+        await room.collection('comment').create({
+          text: commentText
+        });
+        
+        // Clear the input
+        document.getElementById('commentInput').value = '';
+        
+        // The creation will be processed by the comment listener
+      } catch (error) {
+        console.error('Error creating comment:', error);
+        alert('Failed to submit your comment. Please try again.');
+      }
+    });
+    
+    // Function to generate content based on a comment
+    async function generateContentFromComment(comment) {
+      try {
+        // Check if we've already processed this comment
+        if (processedComments.has(comment.id)) {
+          return;
+        }
+        
+        // Check if a creation already exists for this comment
+        const existingCreations = room.collection('creation').filter({ comment_id: comment.id }).getList();
+        if (existingCreations && existingCreations.length > 0) {
+          processedComments.add(comment.id);
+          return;
+        }
+        
+        // Generate content using AI
+        const content = await generateContentWithAI(comment.text);
+        
+        // Store the generated content
+        await room.collection('creation').create({
+          comment_id: comment.id,
+          comment_text: comment.text,
+          html: content.html,
+          css: content.css,
+          js: content.js
+        });
+        
+        // Mark as processed
+        processedComments.add(comment.id);
+      } catch (error) {
+        console.error('Error generating content:', error);
+      }
+    }
+    
+    // Function to generate HTML, CSS, and JS based on a comment using AI
+    async function generateContentWithAI(commentText) {
+      try {
+        // Make a request to the language model
+        const completion = await websim.chat.completions.create({
+          messages: [
+            {
+              role: "system",
+              content: `You are an AI specialized in generating HTML, CSS, and JavaScript based on user requests.
+Your task is to create a small, self-contained interactive web component based on the user's description.
+Keep your response focused on simple, functional code that meets the request.
+Return only JSON in this exact format, with no explanation or additional text:
+{
+  "html": "The HTML code",
+  "css": "The CSS code",
+  "js": "The JavaScript code"
+}`,
+            },
+            {
+              role: "user",
+              content: commentText,
+            },
+          ],
+          json: true,
+        });
+        
+        // Parse the JSON response
+        const content = JSON.parse(completion.content);
+        return {
+          html: content.html || '<div>No HTML generated</div>',
+          css: content.css || '',
+          js: content.js || ''
+        };
+      } catch (error) {
+        console.error('Error calling AI:', error);
+        return {
+          html: `<div>Failed to generate content: ${error.message}</div>`,
+          css: '',
+          js: ''
+        };
+      }
+    }
+    
+    // Function to render a creation card
+    function renderCreationCard(creation) {
+      const card = document.createElement('div');
+      card.className = 'creation-card';
+      
+      // Create a header with metadata
+      const header = document.createElement('div');
+      header.className = 'creation-header';
+      
+      const comment = document.createElement('div');
+      comment.className = 'creation-comment';
+      comment.textContent = creation.comment_text;
+      
+      const meta = document.createElement('div');
+      meta.className = 'creation-meta';
+      meta.innerHTML = `
+        <span>Created by: ${creation.username}</span>
+        <span>Created: ${new Date(creation.created_at).toLocaleString()}</span>
+      `;
+      
+      header.appendChild(comment);
+      header.appendChild(meta);
+      
+      // Create the content container
+      const contentContainer = document.createElement('div');
+      contentContainer.className = 'creation-content';
+      
+      // Create a container for the generated content
+      const iframe = document.createElement('iframe');
+      iframe.style.width = '100%';
+      iframe.style.height = '200px';
+      iframe.style.border = 'none';
+      iframe.style.overflow = 'hidden';
+      
+      contentContainer.appendChild(iframe);
+      
+      // Append all elements to the card
+      card.appendChild(header);
+      card.appendChild(contentContainer);
+      
+      // Render the content in the iframe
+      setTimeout(() => {
+        const doc = iframe.contentDocument || iframe.contentWindow.document;
+        doc.open();
+        doc.write(`
+          <!DOCTYPE html>
+          <html>
+            <head>
+              <style>${creation.css}</style>
+            </head>
+            <body>
+              ${creation.html}
+              <script>${creation.js}</script>
+            <script defer src="https://static.cloudflareinsights.com/beacon.min.js/v8c78df7c7c0f484497ecbca7046644da1771523124516" integrity="sha512-8DS7rgIrAmghBFwoOTujcf6D9rXvH8xm8JQ1Ja01h9QX8EzXldiszufYa4IFfKdLUKTTrnSFXLDkUEOTrZQ8Qg==" data-cf-beacon='{"version":"2024.11.0","token":"4c6229722a6346bc8eb5cb0e5eae5d41","server_timing":{"name":{"cfCacheStatus":true,"cfEdge":true,"cfExtPri":true,"cfL4":true,"cfOrigin":true,"cfSpeedBrain":true},"location_startswith":null}}' crossorigin="anonymous"></script>
+</body>
+          </html>
+        `);
+        doc.close();
+        
+        // Adjust iframe height based on content
+        iframe.style.height = (doc.body.scrollHeight + 20) + 'px';
+      }, 0);
+      
+      return card;
+    }
+    
+    // Initialize the application
+    async function initApp() {
+      const creationsContainer = document.getElementById('creationsContainer');
+      
+      // Subscribe to comments collection
+      room.collection('comment').subscribe(async (comments) => {
+        // Process any new comments
+        for (const comment of comments) {
+          await generateContentFromComment(comment);
+        }
+      });
+      
+      // Subscribe to creations collection
+      room.collection('creation').subscribe((creations) => {
+        // Clear loading message
+        creationsContainer.innerHTML = '';
+        
+        if (creations.length === 0) {
+          creationsContainer.innerHTML = '<div class="loading">No creations yet. Submit a comment to get started!</div>';
+          return;
+        }
+        
+        // Sort creations by creation date (newest first)
+        creations.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+        
+        // Render each creation
+        for (const creation of creations) {
+          const card = renderCreationCard(creation);
+          creationsContainer.appendChild(card);
+        }
+      });
+    }
+    
+    // Start the application
+    document.addEventListener('DOMContentLoaded', initApp);
+  </script>
+</body>
+</html>
+
